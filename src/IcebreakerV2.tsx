@@ -122,6 +122,10 @@ function hexAlpha(hex: string, pct: number): string {
 
 let customIdCounter = BASE_QUESTIONS.length;
 
+// Must outlast the .g-flip transition (.42s): the faces swap visibility at its
+// midpoint, so a flip has to finish before the next one starts.
+const FLIP_WAIT = 440;
+
 export default function IcebreakerV2() {
   const [active, setActive]           = useState<Set<string>>(new Set(Object.keys(CATEGORIES)));
   const [allQs, setAllQs]             = useState<Question[]>(BASE_QUESTIONS);
@@ -182,7 +186,7 @@ export default function IcebreakerV2() {
     const newHistory = [...history.slice(0, historyIdx + 1), next];
     const newIdx     = historyIdx + 1;
     if (!flipped) { reveal(next, newIdx, newHistory); }
-    else { setFlipped(false); stopTimer(); setTimeout(() => reveal(next, newIdx, newHistory), 320); }
+    else { setFlipped(false); stopTimer(); setTimeout(() => reveal(next, newIdx, newHistory), FLIP_WAIT); }
   };
 
   const goBack = () => {
@@ -195,16 +199,18 @@ export default function IcebreakerV2() {
       requestAnimationFrame(() => setFlipped(true));
       startTimer();
       setTimeout(() => (lockRef.current = false), 650);
-    }, 320);
+    }, FLIP_WAIT);
   };
 
   const reset = () => {
     if (lockRef.current) return;
+    lockRef.current = true;
     setFlipped(false); stopTimer();
     setTimeout(() => {
       setHistory([]); setHistoryIdx(-1);
       usedRef.current = new Set(); setDrawCount(0); setCurPlayer(0);
-    }, 320);
+      lockRef.current = false;
+    }, FLIP_WAIT);
   };
 
   const toggleCat = (k: string) => setActive(prev => {
@@ -273,7 +279,7 @@ export default function IcebreakerV2() {
         <div className="g-stack g-s3" />
         <div className="g-stack g-s2" />
         <div className="g-flipwrap" onClick={draw}>
-          <div className="g-flip" style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)" }}>
+          <div className={`g-flip${flipped ? " g-flipped" : ""}`} style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)" }}>
             <div className="g-face g-back">
               <div className="g-back-border" />
               <div className="g-back-inner">
@@ -577,11 +583,16 @@ html,body{margin:0;padding:0;background:#0f0d1b;}
 .g-flipwrap{position:relative;width:280px;max-width:86vw;height:410px;
   perspective:1600px;cursor:pointer;z-index:3;-webkit-tap-highlight-color:transparent;}
 .g-flip{width:100%;height:100%;transform-style:preserve-3d;
-  transition:transform .56s cubic-bezier(.7,.05,.24,1);}
+  transition:transform .42s cubic-bezier(.6,0,.4,1);}
 .g-flipwrap:active .g-flip{transform:scale(.97) rotateY(var(--r,0deg));}
 
 .g-face{position:absolute;inset:0;border-radius:20px;
-  backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;}
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;
+  transition:visibility 0s .21s;}
+/* iOS WebKit ignores backface-visibility for animated children, so the face
+   turned away is also hidden explicitly, edge-on at the flip's midpoint. */
+.g-front,.g-flipped .g-back{visibility:hidden;}
+.g-flipped .g-front{visibility:visible;}
 
 .g-back{background:linear-gradient(150deg,#2e2848 0%,#1c1a30 100%);
   border:1px solid rgba(255,255,255,.08);
